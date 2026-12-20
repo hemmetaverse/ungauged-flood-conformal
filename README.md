@@ -2,6 +2,10 @@
 
 Code and results for the manuscript *"Transferable Uncertainty for Flood-Relevant Streamflow Prediction in Ungauged Basins: Gauge-Free Conformal Calibration of Regional LSTMs"* by Hemant Palivela (manuscript under review).
 
+![Forecast ranges for a river with no gauge: calibration is borrowed from the most similar gauged basins](docs/concept_overview.png)
+
+*The setting in one picture. The illustration was generated with Gamma and labelled afterwards; it is not part of the manuscript. An unlabelled copy is in `docs/concept_illustration.png`.*
+
 The question the code answers: can a regional deep-learning streamflow model produce prediction intervals for **ungauged** basins that stay calibrated, especially on flood days, when **no discharge from the target basin** is available for calibration and the target may differ from the training basins?
 
 ## Method in brief
