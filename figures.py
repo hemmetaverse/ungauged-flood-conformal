@@ -1,61 +1,52 @@
-"""Tables and figures for the manuscript from conformal.py outputs."""
+"""Figures for the manuscript (seed-averaged; bars/whiskers show the min-max range over seeds)."""
 import argparse
 import os
 
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.patches import FancyBboxPatch
 
 import conformal as C
+import stats as S
+import train
 
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.spines.top": False,
                      "axes.spines.right": False, "savefig.dpi": 300})
-COL = {"QR": "#9e9e9e", "SCP": "#bcaaa4", "CQR": "#64b5f6", "CQR-r": "#1e88e5",
+COL = {"QR": "#9e9e9e", "SCP": "#bcaaa4", "SCP-log": "#8d6e63", "CQR": "#64b5f6", "CQR-r": "#1e88e5",
        "RC-CQR": "#7cb342", "DW-CQR": "#ffb300", "DRC-CQR": "#d81b60"}
-SCHEME = {"pub": "Random basin holdout (PUB)", "region": "Regional holdout (shift)"}
-
-
-def summarise(res, scheme, alpha):
-    df = pd.read_csv(os.path.join(res, f"metrics_{scheme}_a{int(round(alpha * 100)):02d}.csv"), dtype={"basin": str})
-    g = df.groupby("method")
-    reg = pd.concat([g[f"cov_reg{r}"].mean() for r in range(5)], axis=1)
-    t = pd.DataFrame({
-        "Coverage": g["cov"].mean(),
-        "Coverage Q95+": g["cov_q95"].mean(),
-        "Coverage Q99+": g["cov_q99"].mean(),
-        "Missed above Q95+": g["under_q95"].mean(),
-        "Regime gap": reg.max(axis=1) - reg.min(axis=1),
-        "Rel. width": g["relwidth"].median(),
-        "Rel. width Q95+": g["relwidth_q95"].median(),
-        "Winkler (median)": g["winkler"].median(),
-        "Winkler (mean)": g["winkler"].mean(),
-        "Basins under-covered (%)": g["cov"].apply(lambda x: 100 * (x < (1 - alpha) - 0.05).mean()),
-    }).loc[C.METHODS]
-    return df, t
+SCHEME = {"pub": "Random basin holdout (PUB)", "region": "Regional holdout"}
 
 
 def fig_framework(path):
-    fig, ax = plt.subplots(figsize=(7.2, 3.1))
+    fig, ax = plt.subplots(figsize=(7.2, 3.5))
     ax.axis("off")
+    ax.set_xlim(-0.02, 1.02)
+    ax.set_ylim(0, 1)
     boxes = [
-        (0.01, 0.55, 0.2, 0.36, "Donor basins\n(gauged)\nforcing + attributes\n+ discharge", "#e3f2fd"),
-        (0.01, 0.08, 0.2, 0.36, "Target basin\n(ungauged)\nforcing + attributes\nno discharge", "#fce4ec"),
-        (0.27, 0.55, 0.2, 0.36, "Regional quantile\nLSTM\n(pinball loss,\n11 quantiles)", "#ede7f6"),
-        (0.53, 0.55, 0.2, 0.36, "Out-of-fold donor\nscores (1999-2008)\nwidth-normalised\nCQR residuals", "#fff8e1"),
-        (0.53, 0.08, 0.2, 0.36, "Gauge-free context\n- simulated flow regime\n- attribute-space\n  donor neighbours", "#f1f8e9"),
-        (0.79, 0.30, 0.2, 0.40, "DRC-CQR interval\nweighted, regime-\nconditional quantile\nof donor scores", "#fde0dc"),
+        (0.00, 0.60, 0.19, 0.34, "Donor basins\n(gauged)\nforcing, attributes,\ndischarge", "#e3f2fd"),
+        (0.00, 0.06, 0.19, 0.34, "Target group g\n(ungauged)\nforcing, attributes;\nno discharge used", "#fce4ec"),
+        (0.25, 0.60, 0.21, 0.34, "Calibration models\none per donor group h,\ntrained without\ng and without h", "#ede7f6"),
+        (0.25, 0.06, 0.21, 0.34, "Final model\ntrained on all donors\n(every basin\noutside g)", "#ede7f6"),
+        (0.52, 0.60, 0.21, 0.34, "Out-of-sample donor\nscores, 1999–2008\n(width-normalised\nquantile residuals)", "#fff8e1"),
+        (0.52, 0.06, 0.21, 0.34, "Target quantiles and\ndischarge-free context:\nsimulated-flow regime,\nnearest donors", "#f1f8e9"),
+        (0.79, 0.31, 0.21, 0.38, "Calibrated interval\nfor the target:\nbasin-balanced quantile\nof donor scores", "#fde0dc"),
     ]
     for x, y, w, h, txt, c in boxes:
-        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.01", fc=c, ec="#455a64", lw=0.8))
-        ax.text(x + w / 2, y + h / 2, txt, ha="center", va="center", fontsize=6.8)
+        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.008", fc=c, ec="#455a64", lw=0.8))
+        ax.text(x + w / 2, y + h / 2, txt, ha="center", va="center", fontsize=6.6)
     arr = dict(arrowstyle="-|>", color="#455a64", lw=0.9)
-    for (x0, y0), (x1, y1) in [((0.21, 0.73), (0.27, 0.73)), ((0.47, 0.73), (0.53, 0.73)),
-                               ((0.21, 0.26), (0.53, 0.26)), ((0.37, 0.55), (0.6, 0.44)),
-                               ((0.73, 0.73), (0.79, 0.6)), ((0.73, 0.26), (0.79, 0.4))]:
+    for (x0, y0), (x1, y1) in [((0.19, 0.77), (0.25, 0.77)), ((0.46, 0.77), (0.52, 0.77)),
+                               ((0.19, 0.23), (0.25, 0.23)), ((0.46, 0.23), (0.52, 0.23)),
+                               ((0.095, 0.60), (0.30, 0.40)), ((0.73, 0.77), (0.84, 0.69)),
+                               ((0.73, 0.23), (0.84, 0.31))]:
         ax.annotate("", (x1, y1), (x0, y0), arrowprops=arr)
+    for x, y, txt in [(0.22, 0.81, "train"), (0.215, 0.515, "train"), (0.22, 0.27, "predict"), (0.49, 0.81, "predict"),
+                      (0.49, 0.27, "predict")]:
+        ax.text(x, y, txt, ha="center", va="center", fontsize=5.8, style="italic", color="#455a64")
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
 
@@ -63,14 +54,11 @@ def fig_framework(path):
 def fig_map(data, path):
     d = np.load(data, allow_pickle=True)
     huc = d["huc"]
-    reg = np.zeros(len(huc), int)
-    for i, v in enumerate(C_REGIONS.values()):
-        reg[np.isin(huc, v)] = i
     fig, ax = plt.subplots(figsize=(6.5, 3.4))
     cmap = plt.get_cmap("tab10")
-    for i, name in enumerate(C_REGIONS):
-        m = reg == i
-        ax.scatter(d["lon"][m], d["lat"][m], s=9, color=cmap(i), label=f"{name.replace('_', ' ')} (n={m.sum()})")
+    for i, (name, v) in enumerate(train.REGIONS.items()):
+        m = np.isin(huc, v)
+        ax.scatter(d["lon"][m], d["lat"][m], s=9, color=cmap(i), label=f"{S.REGION_NAMES[name]} (n = {m.sum()})")
     ax.set_xlabel("Longitude (°)")
     ax.set_ylabel("Latitude (°)")
     ax.legend(fontsize=6.5, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=3, markerscale=1.5)
@@ -78,173 +66,144 @@ def fig_map(data, path):
     plt.close(fig)
 
 
-def fig_regime(res, alpha, path):
+def fig_regime(path, alpha=0.1):
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True)
+    x = np.arange(5)
     for ax, sch in zip(axes, ["pub", "region"]):
-        df, _ = summarise(res, sch, alpha)
-        x = np.arange(5)
-        for j, m in enumerate(["QR", "CQR", "CQR-r", "RC-CQR", "DRC-CQR"]):
-            v = [df[df.method == m][f"cov_reg{r}"].mean() for r in range(5)]
-            ax.plot(x, v, "-o", ms=3, color=COL[m], label=m)
+        for m in ["QR", "CQR", "CQR-r", "RC-CQR", "DRC-CQR"]:
+            per = np.array([S.per_seed(sch, f"cov_reg{r}", "mean", alpha)[m].values for r in range(5)])  # (5, seeds)
+            v = per.mean(1)
+            ax.errorbar(x, v, yerr=[v - per.min(1), per.max(1) - v], fmt="-o", ms=3, lw=1.2, capsize=2,
+                        color=COL[m], label=m)
         ax.axhline(1 - alpha, color="k", ls="--", lw=0.8)
         ax.set_xticks(x, C.REGIME_NAMES)
         ax.set_xlabel("Simulated-flow regime (percentile)")
         ax.set_title(SCHEME[sch], fontsize=9)
     axes[0].set_ylabel("Mean basin coverage")
-    axes[1].legend(fontsize=7, frameon=False, loc="lower left")
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, fontsize=7, frameon=False, loc="lower center", ncol=5, bbox_to_anchor=(0.5, -0.1))
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
 
 
-def fig_tradeoff(res, alpha, path):
+def fig_tradeoff(path, alpha=0.1):
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True)
     for ax, sch in zip(axes, ["pub", "region"]):
-        _, t = summarise(res, sch, alpha)
         for m in C.METHODS:
-            ax.scatter(t.loc[m, "Rel. width"], t.loc[m, "Winkler (mean)"], color=COL[m], s=34, zorder=3,
-                       label=m, edgecolor="k", lw=0.4)
+            w, k = S.val(sch, m, "relwidth", "median", alpha), S.val(sch, m, "winkler", "mean", alpha)
+            (w0, w1), (k0, k1) = S.rng(sch, m, "relwidth", "median", alpha), S.rng(sch, m, "winkler", "mean", alpha)
+            ax.errorbar(w, k, xerr=[[w - w0], [w1 - w]], yerr=[[k - k0], [k1 - k]], fmt="o", ms=5, color=COL[m],
+                        mec="k", mew=0.4, capsize=2, lw=0.8, label=m)
         ax.set_xlabel("Median relative interval width")
         ax.set_title(SCHEME[sch], fontsize=9)
     axes[0].set_ylabel("Mean relative Winkler score\n(lower is better)")
-    axes[1].legend(fontsize=7, frameon=False, loc="upper right")
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, fontsize=7, frameon=False, loc="lower center", ncol=8, bbox_to_anchor=(0.5, -0.1),
+               columnspacing=1.0, handletextpad=0.2)
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
 
 
-def fig_basin_cov(res, alpha, path):
-    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True)
+def fig_events(path, alpha=0.1):
+    cols = [("ev_peak_cov", "Peak covered"), ("ev_peak_cov_pm1", "Peak covered within ±1 day"),
+            ("ev_all_cov", "All event days covered")]
+    ms = C.METHODS
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.0), sharey=True)
+    w = 0.26
+    hatch = ["", "//", ".."]
     for ax, sch in zip(axes, ["pub", "region"]):
-        df, _ = summarise(res, sch, alpha)
-        data = [df[df.method == m]["cov_q95"].dropna().values for m in C.METHODS]
-        bp = ax.boxplot(data, patch_artist=True, showfliers=False, widths=0.6)
-        for p, m in zip(bp["boxes"], C.METHODS):
-            p.set_facecolor(COL[m])
+        for j, (c, lab) in enumerate(cols):
+            v = np.array([S.val(sch, m, c, "mean", alpha) for m in ms])
+            r = np.array([S.rng(sch, m, c, "mean", alpha) for m in ms])
+            ax.bar(np.arange(len(ms)) + (j - 1) * w, v, w, color=[COL[m] for m in ms], edgecolor="k", lw=0.4,
+                   hatch=hatch[j], yerr=[v - r[:, 0], r[:, 1] - v], error_kw=dict(lw=0.7, capsize=1.5),
+                   label=lab if sch == "pub" else None)
         ax.axhline(1 - alpha, color="k", ls="--", lw=0.8)
-        ax.set_xticks(range(1, len(C.METHODS) + 1), C.METHODS, rotation=35, fontsize=7)
+        ax.set_xticks(range(len(ms)), ms, rotation=35, fontsize=7)
         ax.set_title(SCHEME[sch], fontsize=9)
-    axes[0].set_ylabel("Per-basin coverage, days ≥ Q95")
+        ax.set_ylim(0, 1.0)
+    axes[0].set_ylabel("Share of flood events")
+    handles = [plt.Rectangle((0, 0), 1, 1, fc="white", ec="k", lw=0.4, hatch=h) for h in hatch]
+    fig.legend(handles, [c[1] for c in cols], fontsize=7, frameon=False, loc="lower center", ncol=3,
+               bbox_to_anchor=(0.5, -0.17))
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
 
 
-def fig_aridity(res, meta, alpha, path):
+def fig_aridity(path, alpha=0.1):
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True)
+    ms = ["QR", "CQR-r", "RC-CQR", "DW-CQR", "DRC-CQR"]
+    w = 0.16
     for ax, sch in zip(axes, ["pub", "region"]):
-        df, _ = summarise(res, sch, alpha)
-        df = df.merge(meta[["aridity", "frac_snow"]], left_on="basin", right_index=True)
-        df["grp"] = pd.qcut(df["aridity"], 3, labels=["Humid", "Intermediate", "Arid"])
-        ms = ["QR", "CQR-r", "RC-CQR", "DRC-CQR"]
-        w = 0.2
         for j, m in enumerate(ms):
-            v = df[df.method == m].groupby("grp", observed=True)["cov_q95"].mean()
-            ax.bar(np.arange(3) + (j - 1.5) * w, v.values, w, color=COL[m], label=m)
+            v = [S.aridity(sch, m, t, "cov_q95", alpha) for t in range(3)]
+            ax.bar(np.arange(3) + (j - 2) * w, v, w, color=COL[m], label=m)
         ax.axhline(1 - alpha, color="k", ls="--", lw=0.8)
         ax.set_xticks(range(3), ["Humid", "Intermediate", "Arid"])
         ax.set_xlabel("Aridity tercile (PET/P)")
         ax.set_title(SCHEME[sch], fontsize=9)
     axes[0].set_ylabel("Mean coverage, days ≥ Q95")
     axes[0].set_ylim(0, 1.05)
-    axes[1].legend(fontsize=7, frameon=False, loc="upper center", bbox_to_anchor=(-0.1, -0.2), ncol=4)
+    axes[1].legend(fontsize=7, frameon=False, loc="upper center", bbox_to_anchor=(-0.1, -0.2), ncol=5)
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
 
 
-def fig_hydrograph(data, preds, scheme, alpha, path, gauge=None):
+def fig_hydrograph(data, run, scheme, alpha, path, gauge):
+    """90% intervals around one flood event, from the nested design of one run."""
     d = dict(np.load(data, allow_pickle=True))
     nb = len(d["gauges"])
-    pred, dates, quantiles, _ = C.load_oof(preds, scheme, nb)
+    final, calf = C.scan_run(run, scheme)
+    final_pred, labels, dates, quantiles = C.load_final(final, nb)
     alld = d["dates"].astype("datetime64[D]")
     Q = d["Q"][:, np.searchsorted(alld, dates[0]):np.searchsorted(alld, dates[-1]) + 1]
-    folds = C.fold_of(preds, scheme, nb)
-    cal = C.Calibrator(pred, Q, dates, quantiles, d["S"], alpha)
+    t = int(np.where(d["gauges"] == gauge)[0][0])
+    g = labels[t]
+    donors = np.where(labels != g)[0]
+    cal = C.Calibrator(C.assemble(final_pred, labels, g, calf, "nested"), Q, dates, quantiles, d["S"], alpha, donors)
+    k, _ = C.tune_k(cal, donors, alpha)
     tst = np.where(cal.tst)[0]
-    if gauge is None:  # basin with the largest test-period peak relative to its mean, among decent fits
-        rel = np.nanmax(Q[:, tst], 1) / (np.nanmean(Q[:, tst], 1) + 1e-6)
-        good = [b for b in np.argsort(-rel) if C.nse(Q[b, tst], cal.md[b, tst]) > 0.6]
-        t = good[0] if good else int(np.argsort(-rel)[0])
-    else:
-        t = int(np.where(d["gauges"] == gauge)[0][0])
-    donors = np.where(folds != folds[t])[0]
-    import json
-    with open(os.path.join(os.path.dirname(preds), f"ktuning_{scheme}_a{int(round(alpha * 100)):02d}.json")) as fh:
-        kstar = json.load(fh)[folds[t]]["k"]
     pk = tst[np.nanargmax(Q[t, tst])]
     win = np.arange(max(pk - 60, tst[0]), min(pk + 60, tst[-1]))
     fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.6), sharey=True)
+    vals = {}
     for ax, m in zip(axes, ["QR", "CQR-r", "DRC-CQR"]):
-        lo, hi = cal.intervals(t, donors, m, k=kstar)
-        ax.fill_between(dates[win], lo[win], hi[win], color=COL[m], alpha=0.35, lw=0, label=f"{int((1-alpha)*100)}% interval")
+        lo, hi = cal.intervals(t, donors, m, k=k)
+        vals[m] = [(str(dates[i]), float(Q[t, i]), float(cal.md[t, i]), float(lo[i]), float(hi[i])) for i in range(pk - 1, pk + 3)]
+        ax.fill_between(dates[win], lo[win], hi[win], color=COL[m], alpha=0.35, lw=0, label=f"{int((1 - alpha) * 100)}% interval")
         ax.plot(dates[win], cal.md[t, win], color=COL[m], lw=0.9, label="median")
         ax.plot(dates[win], Q[t, win], "k.", ms=1.8, label="observed")
         ax.set_title(m, fontsize=9)
-        import matplotlib.dates as mdates
         ax.xaxis.set_major_locator(mdates.MonthLocator())
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
         ax.tick_params(axis="x", labelrotation=35, labelsize=6.5)
     axes[0].set_ylabel("Streamflow (mm/day)")
-    axes[0].legend(fontsize=6.5, frameon=False, loc="upper left")
-    fig.suptitle(f"USGS {d['gauges'][t]}, {SCHEME[scheme].split(' (')[0].lower()}", fontsize=8.5, y=1.02)
+    axes[0].legend(fontsize=6.5, frameon=False, loc="upper right", bbox_to_anchor=(1.02, 0.9))
+    fig.suptitle(f"USGS {gauge}, {SCHEME[scheme].split(' (')[0].lower()}", fontsize=8.5, y=1.02)
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
-    return d["gauges"][t]
-
-
-C_REGIONS = None
+    return dict(gauge=gauge, group=g, k=k, nse=float(C.nse(Q[t, tst], cal.md[t, tst])), days=vals)
 
 
 def main():
-    global C_REGIONS
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True)
-    ap.add_argument("--meta", required=True)
-    ap.add_argument("--res", required=True)
+    ap.add_argument("--data", default="data/camels_us/camels_sel.npz")
+    ap.add_argument("--out", default="results/summary/figures")
+    ap.add_argument("--hydro-run", default="results/lstm_s0")
+    ap.add_argument("--gauge", default="06903400")
     a = ap.parse_args()
-    import train
-    C_REGIONS = train.REGIONS
-    figdir = os.path.join(a.res, "figures")
-    os.makedirs(figdir, exist_ok=True)
-    meta = pd.read_csv(a.meta, dtype={"gauge_id": str}).set_index("gauge_id")
-
-    with open(os.path.join(a.res, "tables.md"), "w") as fh:
-        for sch in ["pub", "region"]:
-            df, _ = summarise(a.res, sch, 0.1)
-            pt = df[df.method == "QR"]
-            fh.write(f"## Point skill {sch}\nmedian NSE {pt.nse.median():.3f} | median KGE {pt.kge.median():.3f} | "
-                     f"NSE<0: {(pt.nse < 0).mean() * 100:.1f}% | n={len(pt)}\n\n")
-            per = pt.groupby("fold")[["nse", "kge"]].median().round(3)
-            fh.write(per.to_string() + "\n\n")
-            for alpha in [0.1, 0.02]:
-                _, t = summarise(a.res, sch, alpha)
-                fh.write(f"## Intervals {sch} alpha={alpha}\n{t.round(3).to_string()}\n\n")
-        from scipy.stats import wilcoxon
-        fh.write("## Paired Wilcoxon signed-rank tests across basins (alpha 0.1)\n")
-        for sch in ["pub", "region"]:
-            df, _ = summarise(a.res, sch, 0.1)
-            p = df.pivot_table(index="basin", columns="method", values=["winkler", "cov_q95", "relwidth"])
-            for m1, m2 in [("DRC-CQR", "CQR-r"), ("DRC-CQR", "CQR"), ("DRC-CQR", "RC-CQR"), ("DW-CQR", "CQR-r"), ("CQR-r", "CQR")]:
-                for v in ["winkler", "cov_q95", "relwidth"]:
-                    x, y = p[(v, m1)], p[(v, m2)]
-                    ok = x.notna() & y.notna()
-                    st = wilcoxon(x[ok], y[ok])
-                    fh.write(f"{sch} {v} {m1} vs {m2}: median diff {(x[ok] - y[ok]).median():.4f}, "
-                             f"{m1} better in {(x[ok] < y[ok]).mean() * 100 if v != 'cov_q95' else (x[ok] > y[ok]).mean() * 100:.1f}% basins, p={st.pvalue:.2e}\n")
-        fh.write("\n")
-        df, _ = summarise(a.res, "region", 0.1)
-        reg = df[df.method.isin(["QR", "CQR", "CQR-r", "RC-CQR", "DRC-CQR"])].pivot_table(
-            index="fold", columns="method", values="cov_q95", aggfunc="mean")
-        fh.write("## Region x method coverage Q95+ (alpha 0.1)\n" + reg.round(3).to_string() + "\n\n")
-        reg = df[df.method.isin(["QR", "CQR", "CQR-r", "RC-CQR", "DRC-CQR"])].pivot_table(
-            index="fold", columns="method", values="cov", aggfunc="mean")
-        fh.write("## Region x method coverage overall (alpha 0.1)\n" + reg.round(3).to_string() + "\n\n")
-
-    fig_framework(os.path.join(figdir, "fig1_framework.png"))
-    fig_map(a.data, os.path.join(figdir, "fig2_map.png"))
-    fig_regime(a.res, 0.1, os.path.join(figdir, "fig3_regime_coverage.png"))
-    fig_tradeoff(a.res, 0.1, os.path.join(figdir, "fig4_tradeoff.png"))
-    fig_basin_cov(a.res, 0.1, os.path.join(figdir, "fig5_basin_coverage.png"))
-    fig_aridity(a.res, meta, 0.1, os.path.join(figdir, "fig6_aridity.png"))
-    g = fig_hydrograph(a.data, os.path.join(a.res, "preds"), "region", 0.1, os.path.join(figdir, "fig7_hydrograph.png"))
-    print("hydrograph basin", g)
+    os.makedirs(a.out, exist_ok=True)
+    fig_framework(os.path.join(a.out, "fig1_framework.png"))
+    fig_map(a.data, os.path.join(a.out, "fig2_map.png"))
+    fig_regime(os.path.join(a.out, "fig3_regime_coverage.png"))
+    fig_tradeoff(os.path.join(a.out, "fig4_tradeoff.png"))
+    fig_events(os.path.join(a.out, "fig5_events.png"))
+    fig_aridity(os.path.join(a.out, "fig6_aridity.png"))
+    info = fig_hydrograph(a.data, a.hydro_run, "region", 0.1, os.path.join(a.out, "fig7_hydrograph.png"), a.gauge)
+    import json
+    with open(os.path.join(os.path.dirname(a.out), "hydrograph_event.json"), "w") as fh:
+        json.dump(info, fh, indent=1)
+    print("figures written to", a.out)
 
 
 if __name__ == "__main__":

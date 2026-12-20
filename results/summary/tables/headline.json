@@ -1,0 +1,245 @@
+{
+ "seeds": {
+  "lstm": [
+   0,
+   1,
+   2
+  ],
+  "gbt": [
+   0
+  ]
+ },
+ "nominal_level": 0.9,
+ "n_basins": 558,
+ "schemes": {
+  "random holdout": {
+   "QR": {
+    "coverage": 0.6531,
+    "coverage_q95": 0.6213,
+    "coverage_q99": 0.5852,
+    "event_peak_covered": 0.5959,
+    "relative_width_median": 1.0088,
+    "winkler_mean": 4.0376,
+    "regime_gap": 0.1115,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "SCP": {
+    "coverage": 0.8756,
+    "coverage_q95": 0.2391,
+    "coverage_q99": 0.1072,
+    "event_peak_covered": 0.1696,
+    "relative_width_median": 1.2699,
+    "winkler_mean": 5.6672,
+    "regime_gap": 0.8144,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "SCP-log": {
+    "coverage": 0.9062,
+    "coverage_q95": 0.9206,
+    "coverage_q99": 0.9045,
+    "event_peak_covered": 0.8827,
+    "relative_width_median": 4.1333,
+    "winkler_mean": 5.097,
+    "regime_gap": 0.0915,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "CQR": {
+    "coverage": 0.8883,
+    "coverage_q95": 0.6722,
+    "coverage_q99": 0.6078,
+    "event_peak_covered": 0.6333,
+    "relative_width_median": 1.3936,
+    "winkler_mean": 3.5745,
+    "regime_gap": 0.1631,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "CQR-r": {
+    "coverage": 0.8905,
+    "coverage_q95": 0.8104,
+    "coverage_q99": 0.7724,
+    "event_peak_covered": 0.7771,
+    "relative_width_median": 1.917,
+    "winkler_mean": 3.3223,
+    "regime_gap": 0.0792,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "RC-CQR": {
+    "coverage": 0.8879,
+    "coverage_q95": 0.7773,
+    "coverage_q99": 0.726,
+    "event_peak_covered": 0.7402,
+    "relative_width_median": 1.7638,
+    "winkler_mean": 3.3156,
+    "regime_gap": 0.0209,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "DW-CQR": {
+    "coverage": 0.9064,
+    "coverage_q95": 0.8242,
+    "coverage_q99": 0.7862,
+    "event_peak_covered": 0.7916,
+    "relative_width_median": 2.0179,
+    "winkler_mean": 3.3675,
+    "regime_gap": 0.0747,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "DRC-CQR": {
+    "coverage": 0.9038,
+    "coverage_q95": 0.7858,
+    "coverage_q99": 0.7327,
+    "event_peak_covered": 0.7491,
+    "relative_width_median": 1.7838,
+    "winkler_mean": 3.2456,
+    "regime_gap": 0.0157,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "regional holdout": {
+   "QR": {
+    "coverage": 0.5818,
+    "coverage_q95": 0.5638,
+    "coverage_q99": 0.5095,
+    "event_peak_covered": 0.5233,
+    "relative_width_median": 1.0871,
+    "winkler_mean": 5.1186,
+    "regime_gap": 0.1214,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "SCP": {
+    "coverage": 0.8782,
+    "coverage_q95": 0.2662,
+    "coverage_q99": 0.1129,
+    "event_peak_covered": 0.188,
+    "relative_width_median": 1.5955,
+    "winkler_mean": 6.3737,
+    "regime_gap": 0.7937,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "SCP-log": {
+    "coverage": 0.9083,
+    "coverage_q95": 0.9331,
+    "coverage_q99": 0.9185,
+    "event_peak_covered": 0.9021,
+    "relative_width_median": 7.5479,
+    "winkler_mean": 8.6836,
+    "regime_gap": 0.0916,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "CQR": {
+    "coverage": 0.896,
+    "coverage_q95": 0.6507,
+    "coverage_q99": 0.5514,
+    "event_peak_covered": 0.5919,
+    "relative_width_median": 1.7863,
+    "winkler_mean": 4.6272,
+    "regime_gap": 0.2075,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "CQR-r": {
+    "coverage": 0.8891,
+    "coverage_q95": 0.8084,
+    "coverage_q99": 0.7637,
+    "event_peak_covered": 0.7656,
+    "relative_width_median": 2.4559,
+    "winkler_mean": 4.1283,
+    "regime_gap": 0.0966,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "RC-CQR": {
+    "coverage": 0.88,
+    "coverage_q95": 0.7548,
+    "coverage_q99": 0.6892,
+    "event_peak_covered": 0.7058,
+    "relative_width_median": 2.1392,
+    "winkler_mean": 4.044,
+    "regime_gap": 0.0369,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "DW-CQR": {
+    "coverage": 0.9124,
+    "coverage_q95": 0.8496,
+    "coverage_q99": 0.8073,
+    "event_peak_covered": 0.8133,
+    "relative_width_median": 2.684,
+    "winkler_mean": 4.7873,
+    "regime_gap": 0.0878,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "DRC-CQR": {
+    "coverage": 0.9069,
+    "coverage_q95": 0.7959,
+    "coverage_q99": 0.7299,
+    "event_peak_covered": 0.7522,
+    "relative_width_median": 2.3639,
+    "winkler_mean": 4.2153,
+    "regime_gap": 0.039,
+    "basins_with_unbounded_interval_by_seed": [
+     0,
+     7,
+     0
+    ]
+   }
+  }
+ },
+ "note": "Means over seeds of across-basin statistics. winkler_mean is over the basins with bounded intervals; basins_with_unbounded_interval_by_seed counts the others."
+}

@@ -1,11 +1,18 @@
 """Train a regional quantile LSTM on donor basins and predict held-out (pseudo-ungauged) basins.
 
 Schemes
-  pub    : 5-fold random cross-validation over basins (prediction in ungauged basins, PUB)
-  region : leave-one-macro-region-out over HUC-02 groups (geographic distribution shift)
+  pub    : 5 random groups of basins (prediction in ungauged basins, PUB)
+  region : 6 HUC-02 macro-regions (geographic distribution shift)
 
-Every held-out basin gets out-of-fold quantile predictions for the full 1989-10-01..2008-09-30
-record, so later conformal calibration can use donor scores that are themselves out-of-sample.
+Two kinds of model are trained for a target group g (see README, "Nested design"):
+
+  final model        --fold g            trained on every basin outside g; predicts the targets in g.
+  calibration model  --fold g --inner h  trained on every basin outside g AND outside h; predicts the
+                                         basins of h (donors for targets in g) and of g (donors for
+                                         targets in h). One model therefore serves both (g, h) and (h, g).
+
+A donor score used for a target in g always comes from a calibration model that excluded g, so no
+discharge from the target group enters any fit, normalisation statistic or calibration score.
 """
 import argparse
 import json
@@ -34,6 +41,7 @@ REGIONS = {
 
 
 def make_folds(d, scheme, n_folds=5, seed=0):
+    """Group assignment is fixed (independent of the training seed)."""
     nb = len(d["gauges"])
     if scheme == "pub":
         perm = np.random.RandomState(seed).permutation(nb)
@@ -41,6 +49,13 @@ def make_folds(d, scheme, n_folds=5, seed=0):
     huc = d["huc"]
     folds = [np.where(np.isin(huc, v))[0] for v in REGIONS.values()]
     return folds, list(REGIONS)
+
+
+def run_tag(scheme, names, g, h, seed):
+    if h is None:
+        return f"{scheme}_{names[g]}_s{seed}"
+    a, b = sorted([g, h])
+    return f"{scheme}_cal_{names[a]}+{names[b]}_s{seed}"
 
 
 class QLSTM(nn.Module):
@@ -58,51 +73,88 @@ class QLSTM(nn.Module):
 
 
 def pinball(pred, y, w, taus):
+    """Quantile loss; days with missing discharge are masked out."""
     mask = ~torch.isnan(y)
     e = torch.nan_to_num(y)[..., None] - pred
     loss = torch.maximum(taus * e, (taus - 1) * e).mean(-1) * w[:, None]
     return (loss * mask).sum() / mask.sum().clamp(min=1)
 
 
+def pick_device():
+    return torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
+
+
+def predict_basins(model, Xn, Sn, basins, n_days, e0, qs, qm, dev):
+    """Quantile predictions (mm/day) for `basins` on days e0..n_days-1, from non-overlapping windows
+    that each emit PRED_LAST consecutive days (same look-back as in training)."""
+    ar = torch.arange(-SEQ + 1, 1, device=dev)
+    days = np.arange(e0, n_days)
+    out = np.zeros((len(basins), len(days), len(QUANTILES)), dtype=np.float32)
+    win_end = np.arange(e0 + PRED_LAST - 1, n_days + PRED_LAST - 1, PRED_LAST)
+    win_end = np.minimum(win_end, n_days - 1)
+    day_idx = win_end[:, None] + np.arange(-PRED_LAST + 1, 1)[None, :]
+    model.eval()
+    with torch.no_grad():
+        for k, b in enumerate(basins):
+            t = torch.tensor(win_end, device=dev)
+            idx = t[:, None] + ar[None, :]
+            x = torch.cat([Xn[int(b)][idx], Sn[int(b)][None, None, :].expand(len(t), SEQ, -1)], dim=2)
+            p = model(x).cpu().numpy() * qs + qm  # (n_win, PRED_LAST, n_q)
+            out[k, day_idx.ravel() - e0] = p.reshape(-1, p.shape[-1])
+    return np.maximum(np.sort(out, axis=2), 0.0)  # remove quantile crossing, enforce non-negativity
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
     ap.add_argument("--scheme", choices=["pub", "region"], required=True)
-    ap.add_argument("--fold", type=int, required=True)
+    ap.add_argument("--fold", type=int, required=True, help="target group g")
+    ap.add_argument("--inner", type=int, default=None, help="donor group h: train a calibration model without g and h")
     ap.add_argument("--iters", type=int, default=12000)
     ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--hidden", type=int, default=128)
     ap.add_argument("--dropout", type=float, default=0.4)
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", required=True, help="run directory, e.g. results/lstm_s0")
     a = ap.parse_args()
 
-    torch.manual_seed(a.seed)
-    np.random.seed(a.seed)
-    dev = torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
     d = dict(np.load(a.data, allow_pickle=True))
     dates = d["dates"].astype("datetime64[D]")
     folds, names = make_folds(d, a.scheme)
-    test_idx = folds[a.fold]
-    train_idx = np.setdiff1d(np.arange(len(d["gauges"])), test_idx)
+    tag = run_tag(a.scheme, names, a.fold, a.inner, a.seed)
+    pred_dir, model_dir = os.path.join(a.out, "preds"), os.path.join(a.out, "models")
+    os.makedirs(pred_dir, exist_ok=True)
+    os.makedirs(model_dir, exist_ok=True)
+    if os.path.exists(os.path.join(pred_dir, f"{tag}.npz")):
+        print("exists", tag)
+        return
+
+    torch.manual_seed(a.seed * 1000 + a.fold * 10 + (0 if a.inner is None else a.inner + 1))
+    dev = pick_device()
+    excluded = [a.fold] if a.inner is None else sorted([a.fold, a.inner])
+    held_idx = np.sort(np.concatenate([folds[i] for i in excluded]))
+    train_idx = np.setdiff1d(np.arange(len(d["gauges"])), held_idx)
 
     t0 = np.searchsorted(dates, np.datetime64(TRAIN[0]))
     t1 = np.searchsorted(dates, np.datetime64(TRAIN[1])) + 1
     X, Q, S = d["X"], d["Q"], d["S"]
 
-    # Normalisation statistics come from training basins and the training period only.
+    # Every normalisation statistic comes from the training basins and the training period only.
     xm = X[train_idx, t0:t1].reshape(-1, X.shape[2]).mean(0)
     xs = X[train_idx, t0:t1].reshape(-1, X.shape[2]).std(0)
     sm, ss = S[train_idx].mean(0), S[train_idx].std(0) + 1e-6
     qtr = Q[train_idx, t0:t1]
-    qm, qs = np.nanmean(qtr), np.nanstd(qtr)
+    qm, qs = float(np.nanmean(qtr)), float(np.nanstd(qtr))
 
     Xn = torch.tensor((X - xm) / xs, dtype=torch.float32, device=dev)
     Sn = torch.tensor((S - sm) / ss, dtype=torch.float32, device=dev)
     Qn = torch.tensor((Q - qm) / qs, dtype=torch.float32, device=dev)
-    basin_sd = torch.tensor(np.nanstd(Q[:, t0:t1], axis=1) / qs, dtype=torch.float32, device=dev)
-    w_basin = 1.0 / (basin_sd + 0.1)  # NSE*-style weighting so large basins do not dominate
+    # Basin weight 1/(sigma_b + 0.1): sigma_b is the std of the basin's own normalised training-period
+    # discharge. It is only ever read for training basins.
+    sd = np.full(len(d["gauges"]), np.nan, dtype=np.float32)
+    sd[train_idx] = np.nanstd(Q[train_idx, t0:t1], axis=1) / qs
+    w_basin = 1.0 / (torch.tensor(sd, device=dev) + 0.1)
     taus = torch.tensor(QUANTILES, device=dev)
 
     # Training windows: (basin, end day) such that all supervised days lie in the training period
@@ -145,33 +197,23 @@ def main():
             torch.mps.synchronize()  # stop the CPU from queueing unbounded MPS work (memory growth)
         if it % 500 == 0:
             log.append((it, float(loss), time.time() - start))
-            print(f"it {it} loss {float(loss):.4f} {time.time() - start:.0f}s", flush=True)
+            print(f"{tag} it {it} loss {float(loss):.4f} {time.time() - start:.0f}s", flush=True)
 
-    # Out-of-fold prediction for held-out basins over the whole evaluation record.
-    model.eval()
-    e0 = np.searchsorted(dates, np.datetime64(EVAL0))
-    days = np.arange(e0, len(dates))
-    out = np.zeros((len(test_idx), len(days), len(QUANTILES)), dtype=np.float32)
-    # Non-overlapping windows; each emits PRED_LAST consecutive days, matching the training look-back.
-    win_end = np.arange(e0 + PRED_LAST - 1, len(dates) + PRED_LAST - 1, PRED_LAST)
-    win_end = np.minimum(win_end, len(dates) - 1)
-    with torch.no_grad():
-        for k, b in enumerate(test_idx):
-            t = torch.tensor(win_end, device=dev)
-            bb = torch.full_like(t, int(b))
-            p = model(batch_inputs(bb, t)).cpu().numpy() * qs + qm  # (n_win, PRED_LAST, n_q)
-            day_idx = win_end[:, None] + np.arange(-PRED_LAST + 1, 1)[None, :]
-            out[k, day_idx.ravel() - e0] = p.reshape(-1, p.shape[-1])
-    out = np.maximum(np.sort(out, axis=2), 0.0)  # remove quantile crossing, enforce non-negativity
+    e0 = int(np.searchsorted(dates, np.datetime64(EVAL0)))
+    out = predict_basins(model, Xn, Sn, held_idx, len(dates), e0, qs, qm, dev)
 
-    os.makedirs(a.out, exist_ok=True)
-    tag = f"{a.scheme}_{names[a.fold]}_s{a.seed}"
-    np.savez_compressed(os.path.join(a.out, f"{tag}.npz"), pred=out, basins=test_idx,
-                        dates=dates[days], quantiles=np.array(QUANTILES))
-    with open(os.path.join(a.out, f"{tag}.json"), "w") as fh:
-        json.dump(dict(vars(a), n_train=len(train_idx), n_test=len(test_idx), log=log,
-                       seconds=time.time() - start), fh, indent=1)
-    print("done", tag, f"{time.time() - start:.0f}s")
+    torch.save(dict(state=model.state_dict(), xm=xm, xs=xs, sm=sm, ss=ss, qm=qm, qs=qs, hidden=a.hidden,
+                    dropout=a.dropout, held=held_idx, excluded=[names[i] for i in excluded]),
+               os.path.join(model_dir, f"{tag}.pt"))
+    tmp = os.path.join(pred_dir, f"{tag}.tmp.npz")
+    np.savez_compressed(tmp, pred=out, basins=held_idx, dates=dates[e0:], quantiles=np.array(QUANTILES),
+                        excluded=np.array([names[i] for i in excluded]))
+    os.replace(tmp, os.path.join(pred_dir, f"{tag}.npz"))
+    cfg = dict(vars(a), data=os.path.basename(a.data))
+    with open(os.path.join(pred_dir, f"{tag}.json"), "w") as fh:
+        json.dump(dict(cfg, excluded=[names[i] for i in excluded], n_train=len(train_idx),
+                       n_held=len(held_idx), log=log, seconds=time.time() - start), fh, indent=1)
+    print("done", tag, f"{time.time() - start:.0f}s", flush=True)
 
 
 if __name__ == "__main__":
